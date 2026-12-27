@@ -381,17 +381,23 @@ hush   ldy #NTWINK-1
        bpl -
        lda #0
        rts
-; let the first stars twinkle where they are now
-glint  ldx #NTWINK-1
+; let every third star twinkle: they are numbered from the top down
+glint  lda #NTWINK-1
+       sta n
+       ldx #3*NTWINK-3
 -      jsr cell
+       ldy n
        lda q
-       sta cello,x
+       sta cello,y
        lda q+1
-       sta celhi,x
-       lda twphase,x
+       sta celhi,y
+       lda twphase,y
        and #$7f
-       sta twphase,x
+       sta twphase,y
        dex
+       dex
+       dex
+       dec n
        bpl -
        rts
 

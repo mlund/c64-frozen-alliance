@@ -192,6 +192,7 @@ irqtop  lda sky             ; the intro swaps this and the split's source
         pha
         tya
         pha
+        jsr spark
         lda #$34            ; the intro keeps its colours under the I/O area
         sta $01
         jsr twinkle
@@ -204,6 +205,29 @@ restore pla
         sta $01
         pla
 nmi     rti
+
+; the same for sprites with a single star; the others would blink in step
+spark   dec alnext
+        bpl +
+        lda #11
+        sta alnext
++       ldx alnext
+        cpx #NALONE
+        bcs +
+        lda alphase,x
+        adc #2              ; carry is clear
+        and #31
+        sta alphase,x
+        tay
+        lda glow,y
+        lsr
+        lsr
+        lsr
+        lsr
+        ldy alone,x
+        sta $d027,y
++       rts
+alnext  .byte 0
 cur     .byte $08           ; buffer on display
 sky     .byte $08           ; the part that never flips
 

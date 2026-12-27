@@ -12,6 +12,7 @@ SOFT = 30                 # width of the wipe's soft edge, in positions
 SWEEP = 150               # frames the wipe takes
 SKY = 15                  # character rows with stars
 MID_Y = SKY * 4           # screen line the logo shrinks towards: mid-sky
+TWUP, TWLOW = 24, 6       # twinkling stars: sky, beside the crawl
 BOX = (MID_Y - 44) // 8   # first character row it may touch
 
 # Polygons on a grid five units high. Horizontal edges sit on whole units: rows
@@ -98,11 +99,20 @@ def at(star):
     return cell % 40 * 8 + x, cell // 40 * 8 + y
 
 
+def spread(pool, n, where):
+    """n stars, each as far from the others as possible."""
+    out = [min(pool, key=lambda s: math.dist(where(s), (0, 60)))]
+    while len(out) < n:
+        out.append(max((s for s in pool if s not in out),
+                       key=lambda s: min(math.dist(where(s), where(t)) for t in out)))
+    return out
+
+
 def lower(st):
     """Stars to repeat below: beside the crawl, and behind it by sprite.
 
-    Eight sprites at fixed places cost the renderer little; most hold two
-    stars."""
+    Eight sprites at fixed places cost the renderer little; some hold
+    several stars."""
     side, behind = [], []
     for s in st:
         cell = mirror(*s)[0]
@@ -114,15 +124,14 @@ def lower(st):
     groups = []
     room = 111 - len(st) - len(side)    # the finale can move no more
     for n in range(8):
-        # Pairs where possible, far from the sprites already placed.
+        # Four sprites share out most stars; the rest hold one, free to twinkle.
         def worth(g):
-            return (len(g), min([math.dist(at(g[0]), at(h[0][0])) for h in groups] or [0]),
-                    math.dist(at(g[0]), at(g[-1])))
-        pairs = [[s] for s in behind] + [
-            [s, t] for s in behind for t in behind
-            if at(s) < at(t) and at(t)[0] - at(s)[0] < 24 and abs(at(t)[1] - at(s)[1]) < 21]
-        pairs = [g for g in pairs if len(g) <= room - (7 - n)]
-        g = max(pairs, key=worth)
+            return len(g), min([math.dist(at(s), at(t)) for s in g
+                                for h in groups for t in h[0]] or [0])
+        sets = [[s for s in behind if 0 <= at(s)[0] - x < 24 and 0 <= at(s)[1] - y < 21]
+                for x in {at(s)[0] for s in behind} for y in {at(s)[1] for s in behind}]
+        most = 1 if n > 3 else min(3, room - 7 + n)
+        g = max((g[:most] for g in sets if g), key=worth)
         room -= len(g)
         groups.append((g, min(at(s)[0] for s in g), min(at(s)[1] for s in g)))
         behind = [s for s in behind if s not in g]
@@ -244,8 +253,14 @@ def emit(path):
     st, rnd = stars()
     side, groups = lower(st)
     behind = [s for g in groups for s in g[0]]
-    rest = [s for s in st if s not in side + behind]
-    st = rest[:24] + behind + side + rest[24:]
+    # Twinkling stars come first and mirrored ones follow each other, so the
+    # stars that are both sit where the two ranges meet.
+    twins = behind + side
+    glow = spread(st, TWUP, lambda s: (s[0] % 40 * 8, s[0] // 40 * 8))
+    both = [s for s in twins if s in glow]
+    first = [s for s in glow if s not in both]
+    st = (first + both + [s for s in twins if s not in both]
+          + [s for s in st if s not in glow + twins])
     order = sorted(range(80), key=lambda i: -st[i][3])
     ad = [0xE000 + c * 8 + y for c, x, y, _ in st]
     o += ["NSTAR = 80"] + data("order", order) + data("reveal", [st[i][3] for i in order])
@@ -253,19 +268,24 @@ def emit(path):
     o += data("stbit", [128 >> x for _, x, _, _ in st])
     o += data("ccelo", [s[0] for s in st]) + data("ccehi", [0xDC + (s[0] >> 8) for s in st])
     rank = [rnd.choice((4, 3, 2, 1)) for _ in st]    # index into shades
-    i = 24
     for g, _, _ in groups:          # a sprite has one colour
-        rank[i:i + len(g)] = [rank[i]] * len(g)
-        i += len(g)
-    o += data("strank", rank) + [f"TWINS = {len(side + behind)}"]
-    sprites(path, groups, [(0, 11, 12, 15, 1)[r] for r in rank[24:24 + len(behind)]])
+        for s in g:
+            rank[st.index(s)] = rank[st.index(g[0])]
+    o += data("strank", rank) + [f"TWIN0 = {len(first)}", f"TWINS = {len(twins)}", f"TWUP = {TWUP}"]
+    sprites(path, groups, [(0, 11, 12, 15, 1)[rank[st.index(s)]] for s in behind])
     o += [f"WIPE = {WIPE}", f"SOFT = {SOFT}", f"SWEEP = {SWEEP}"]
     o += data("ease", ease()) + data("dots", dots())
     path.with_name("angle.asm").write_text("\n".join(data("angle", angles())) + "\n")
     path.write_text("\n".join(o) + "\n")
-    t = ["NTWINK = 24"] + data("cello", [s[0] for s in st[:24]])
-    t += data("celhi", [0xC0 + (s[0] >> 8) for s in st[:24]])
+    low = spread(side, TWLOW, at)
+    cells = [s[0] for s in st[:TWUP]] + [mirror(*s)[0] for s in low]
+    n = len(cells)
+    t = [f"NTWINK = {n}"] + data("cello", cells)
+    t += data("celhi", [0xC0 + (c >> 8) for c in cells])
     # Bit 7: still hidden by the logo, hands off.
-    t += data("twphase", [0x80 | rnd.randrange(32) for _ in range(24)])
-    t += data("twspeed", [rnd.choice((1, 1, 2, 3)) for _ in range(24)])
+    t += data("twphase", [(i < TWUP) << 7 | rnd.randrange(32) for i in range(n)])
+    t += data("twspeed", [rnd.choice((1, 1, 2, 3)) for _ in range(n)])
+    alone = [i for i, (g, _, _) in enumerate(groups) if len(g) == 1]
+    t += [f"NALONE = {len(alone)}"] + data("alone", alone)
+    t += data("alphase", [i * 9 for i in range(len(alone))])
     path.with_name("twinkle.asm").write_text("\n".join(t) + "\n")

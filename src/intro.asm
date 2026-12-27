@@ -337,7 +337,7 @@ clear   txa
         sta (p),y
         dex
         bpl -
-        ldx #NTWINK+TWINS-1 ; some again below, turned half a circle
+        ldx #TWIN0+TWINS-1  ; some again below, turned half a circle
 -       sec
         lda #<FLIP
         sbc stlo,x
@@ -355,7 +355,7 @@ clear   txa
         bne -
         sta (p),y
         dex
-        cpx #NTWINK
+        cpx #TWIN0
         bcs --
 
         jsr tick
@@ -652,9 +652,9 @@ dawn    lda #$34            ; one frame of the stars coming out
         lda shades,y
         ldy #0
         sta (p),y
-        cpx #NTWINK+TWINS
+        cpx #TWIN0+TWINS
         bcs +
-        cpx #NTWINK
+        cpx #TWIN0
         bcc +
         sta tmp             ; its twin below
         lda #<FLIPC
@@ -757,7 +757,7 @@ stars   ldx next
         lda shades,x
         ldx #0
         sta (p,x)
-        cpy #NTWINK
+        cpy #TWUP
         bcs stars
         lda twphase,y
         and #$7f
