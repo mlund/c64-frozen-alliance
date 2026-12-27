@@ -30,6 +30,7 @@ turn  = $c400        ; wipe position of every cell
 edge  = $c800        ; glyph by distance from the wipe: solid, dither, 0 = not yet
 QUIET = 50           ; frames of music before anything moves
 pos   = $0400        ; coordinate -> scaled coordinate
+col   = $0600        ; x & $f8, built here to save a page in the file
 lbuf  = $0500        ; one row of the logo, every eighth byte
 oldl  = $0501        ; per buffer, in the gaps of lbuf
 oldr  = $0503
@@ -161,6 +162,12 @@ THINAT = 100         ; scale below which lines get thin
         dex
         bpl -
 
+        ldx #0
+-       txa
+        and #$f8
+        sta col,x
+        inx
+        bne -
         ldx #QUIET
         jsr ticks
 
@@ -882,7 +889,6 @@ clrhi   .byte >(ccode+range(ROWS+1)*3)
         .include "../build/logo.asm"
 
         .align 256
-col     .byte range(256) & $f8
 colr    .byte (range(255)+1) & $f8, $f8         ; one further for thick lines
 bits    .byte [$c0,$60,$30,$18,$0c,$06,$03,$03] x 32    ; the pair never straddles
 bits1   .byte [$80,$40,$20,$10,$08,$04,$02,$01] x 32

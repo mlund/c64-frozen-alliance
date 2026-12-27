@@ -1,4 +1,5 @@
-; Finale: pan to a full star field, jump to light speed, arrive, reset.
+; Finale: pan to a full star field, jump to light speed, arrive in a
+; slowly turning sky, reset.
 ; Lives in gaps the crawl leaves and reuses the crawl's memory for tables.
 finale .block
 NS     = 112         ; as many as the pan can move every frame
@@ -14,7 +15,10 @@ t2     = $3c
 den    = $3d
 cnt    = $3e         ; 2 bytes
 seen   = $40         ; last frame waited for
-SONG   = $1900       ; frames: the tune has just died away
+live   = $41         ; stars turning so far
+drift  = $42
+NR     = 176         ; the turning sky is a disc: about 100 show at a time
+SONG   = 6530        ; frame to start fading out; the last notes are gone by 6700
 TAB    = $2000
 rlow   = TAB         ; bitmap line addresses
 rhigh  = TAB+$100
@@ -35,6 +39,12 @@ dxf    = TAB+$f00
 dxi    = TAB+$1000
 dyf    = TAB+$1100
 dyi    = TAB+$1200
+rxf    = xf          ; turning: position from the centre, 16.8
+rxl    = pace
+rxh    = acc
+ryf    = yf
+ryl    = dxf
+ryh    = dxi
 dist   = TAB+$1300   ; 1000 cells: distance from the centre
 
        lda #$08             ; $e000 from here on
@@ -317,25 +327,30 @@ flash  stx cnt
        iny
        cpy #$40
        bne -
-       ldx #0
-arrive jsr vsync
-       jsr place
--      jsr random
-       cmp #200
-       bcs -
-       sta ys,x
-       jsr plot
-       jsr cell
-       lda hue,x
-       sta (q),y
-       inx
-       cpx #NS
-       bne arrive
-       jsr glint
-rest   jsr vsync
+       ldx #NTWINK-1        ; no cell to twinkle in until they show
+-      lda #<screen+1000
+       sta cello,x
+       lda #>screen+1000
+       sta celhi,x
+       lda twphase,x
+       and #$7f
+       sta twphase,x
+       dex
+       bpl -
+       lda #0
+       sta live
+arrive ldx live
+       cpx #NR
+       beq +
+       jsr birth
+       jsr birth
+       stx live
++      jsr spin
+       lda jiffy
+       cmp #<SONG
        lda jiffy+1
-       cmp #>SONG
-       bcc rest
+       sbc #>SONG
+       bcc arrive
        jmp close
 
 vsync  lda seen             ; a slightly late caller catches up here
@@ -514,11 +529,26 @@ dim    ldx #0
        inx
        cpx #250
        bne -
-       lda #12
-       jsr pause
+       ldx #NR-1            ; moving stars carry their colour along
+-      lda hue,x
+       lsr
+       lsr
+       lsr
+       lsr
+       tay
+       lda darker,y
+       sta hue,x
+       dex
+       cpx #$ff
+       bne -
+       lda #10
+       sta den
+-      jsr spin
+       dec den
+       bne -
        dec cnt
        bne dim
-       lda #25
+       lda #80
        jsr pause
        sei
        lda #$37
@@ -725,6 +755,156 @@ dcol   tya
        cpx #25
        bne drow
        rts
+; new star x, anywhere in a disc that covers the screen's corners
+birth  jsr mixed
+       cmp #190
+       bcs birth
+       sta t1
+-      jsr mixed
+       cmp #190
+       bcs -
+       sta t2
+       adc t1
+       bcs birth
+       jsr mixed
+       lsr
+       lda t1
+       jsr sign
+       sta rxl,x
+       tya
+       sta rxh,x
+       jsr mixed
+       lsr
+       lda t2
+       jsr sign
+       sta ryl,x
+       tya
+       sta ryh,x
+       jsr mixed
+       and #7
+       tay
+       lda hues,y
+       sta hue,x
+       lda #$ff             ; not on screen
+       sta ys,x
+       inx
+       rts
+; plain random repeats itself between x and y, and the stars would clump
+mixed  jsr random
+       jsr random
+       lda drift
+       clc
+       adc #$9d
+       sta drift
+       clc
+       adc rnd
+       rts
+sign   ldy #0               ; carry: negate
+       bcc +
+       eor #$ff
+       dey
++      rts
+
+; Turn the sky 1/256 radian every other frame. Using the new x for y keeps
+; the orbits closed. Only stars that reach another pixel are redrawn.
+spin   ldx live
+sloop  dex
+       sec
+       lda rxf,x
+       sbc ryl,x
+       sta rxf,x
+       lda rxl,x
+       sbc ryh,x
+       sta rxl,x
+       lda rxh,x
+       sbc ryh,x
+       sta rxh,x
+       clc
+       lda ryf,x
+       adc rxl,x
+       sta ryf,x
+       lda ryl,x
+       adc rxh,x
+       sta ryl,x
+       lda ryh,x
+       adc rxh,x
+       sta ryh,x
+       clc
+       lda ryl,x
+       adc #100
+       tay
+       lda ryh,x
+       adc #0
+       bne hidden
+       cpy #200
+       bcs hidden
+       lda rxl,x
+       adc #160
+       sta t1
+       lda rxh,x
+       adc #0
+       sta t2
+       beq +
+       lsr
+       bne hidden
+       lda t1
+       cmp #64
+       bcs hidden
++      tya
+       cmp ys,x
+       bne moved
+       lda t1
+       cmp xlo,x
+       beq snext
+moved  sty n
+       jsr erase
+       lda n
+       sta ys,x
+       lda t1
+       sta xlo,x
+       lda t2
+       sta xhi,x
+       jsr derive
+       jsr plot
+       jsr cell
+       lda hue,x
+       sta (q),y
+       cpx #NTWINK
+       bcs snext
+       lda q
+       sta cello,x
+       lda q+1
+       sta celhi,x
+       bne snext
+hidden jsr erase
+       lda #$ff
+       sta ys,x
+snext  txa
+       beq +
+       jmp sloop
++
+-      lda jiffy
+       sec
+       sbc seen
+       cmp #2
+       bcc -
+       lda jiffy
+       sta seen
+       rts
+
+erase  ldy ys,x
+       iny
+       beq +
+       lda plo,x
+       sta p
+       lda phi,x
+       sta p+1
+       ldy #0
+       lda dot,x
+       eor #$ff
+       and (p),y
+       sta (p),y
++      rts
 mask   .byte $80,$40,$20,$10,$08,$04,$02,$01
 hues   .byte $10,$10,$10,$f0,$f0,$c0,$c0,$b0
 glare  .byte $16,$1e,$13,$11,$11,$33,$33,$ee,$ee,$44,$66,$00
