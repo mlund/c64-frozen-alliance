@@ -28,6 +28,7 @@ level = $4b
 glow  = $4c          ; logo still brightening
 turn  = $c400        ; wipe position of every cell
 edge  = $c800        ; glyph by distance from the wipe: solid, dither, 0 = not yet
+night = $cc00        ; dusk colours by raster line, three pages
 QUIET = 50           ; frames of music before anything moves
 pos   = $0400        ; coordinate -> scaled coordinate
 col   = $0700        ; x & $f8, built here to save a page in the file
@@ -223,19 +224,72 @@ swept   inc level
 
         ldx #6
         jsr ticks
+        ; Dusk: night falls from the top. There are no shades between the two
+        ; blues and black, so mix them line by line: 256 lines of black, 256 of
+        ; mixture, 256 of border colour, and a window sliding up through them.
+        ldx #0
+-       lda #0
+        sta night,x
+        lda $d020
+        sta night+$200,x
+        txa
+        lsr
+        lsr
+        lsr
+        lsr
+        and #7
+        sta tmp
+        txa
+        and #7
+        tay
+        lda order8,y
+        cmp tmp             ; carry clear: the lighter of the two
+        txa
+        bmi +
+        lda #0
+        bcs ++
+        lda #6
+        bcc ++
++       lda #6
+        bcs +
+        lda $d020
++       sta night+$100,x
+        inx
+        bne -
         lda #$0b            ; display off: the border colour fills the screen
         sta $d011
-        ldy #0
--       lda dusk,y
-        sta $d020
-        ldx #9
-        jsr ticks
-        iny
-        cpy #5
-        bne -
         lda #0
         sta $d021
         sta $d015
+        sta p
+        lda #<night+$200-8
+        sta seg
+        lda #>night+$200-8
+        sta seg+1
+dusk    lda #278-256        ; below the window; the music has to wait for it
+        jsr play
+        ldy seg
+        lda seg+1
+        sta p+1
+        iny                 ; above the window: the prevailing shade
+        lda (p),y
+        sta $d020
+        dey
+        lda #278-256-1
+-       cmp $d012
+        bne -
+        jsr shade
+        lda seg
+        sec
+        sbc #8              ; the pattern's height, so it stands still
+        sta seg
+        bcs dusk
+        dec seg+1
+        lda seg+1
+        cmp #>night
+        bcs dusk
+        lda #278-256
+        jsr play
 
         lda #$c0            ; clear both bitmaps, a few pages per frame
         sta p+1
@@ -490,9 +544,9 @@ ticks   jsr tick
         dex
         bne ticks
         rts
-tick    lda $d012
-        cmp #251
-        bne tick
+tick    lda #251
+play    cmp $d012           ; a = raster line to play at
+        bne play
         txa
         pha
         tya
@@ -505,7 +559,36 @@ tick    lda $d012
         tay
         pla
         tax
+nap     rts
+
+shade   ldx #9              ; put the colour change between two lines
+-       dex
+        bne -
+        ldx #0
+line    lda (p),y           ; 63 cycles, one raster line
+        sta $d020
+        jsr nap
+        jsr nap
+        nop
+        nop
+        nop
+        nop
+        nop
+        bit p
+        iny
+        bne +
+        inc p+1
+        jmp ++
++       nop
+        nop
+        bit p
++       dex
+        bne line
+        iny                 ; and below it
+        lda (p),y
+        sta $d020
         rts
+        .cerror (>shade) != (>(*-1)), "dusk loop crosses a page"
 
 dawn    lda #$34            ; one frame of the stars coming out
         sta $01
@@ -883,12 +966,10 @@ fade    lda s_
 +       rts
 
 shades  .byte $00,$b0,$c0,$f0,$10
-dusk    .byte $0e,$04,$0b,$06,$00
+order8  .byte 0,4,2,6,1,5,3,7
 
 LINE    .function r
         .endf $e000+(BOXTOP+r)/8*320+(BOXTOP+r)%8+LEFT
-rowlo   .byte <LINE(range(ROWS+1))
-rowhi   .byte >LINE(range(ROWS+1))
 clrlo   .byte <(ccode+range(ROWS+1)*3)
 clrhi   .byte >(ccode+range(ROWS+1)*3)
         .include "../build/logo.asm"
@@ -905,6 +986,8 @@ right1  .byte [$80,$c0,$e0,$f0,$f8,$fc,$fe,$ff] x 32
 ccode   .for r = 0, r <= ROWS, r += 1
         sta LINE(r),x
         .next
+rowlo   .byte <LINE(range(ROWS+1))
+rowhi   .byte >LINE(range(ROWS+1))
         .fill ccode+$200-*
         .for r = 0, r <= ROWS, r += 1
         sta LINE(r)-$2000,x
