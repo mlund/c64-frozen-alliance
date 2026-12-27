@@ -181,7 +181,7 @@ noflip  lda cur
         pha
         jsr music+3
         jmp restore
-irqtop  lda sky             ; the intro swaps this and the split's source
+irqtop  lda #$08            ; the sky always comes from $e000
         sta $d018
         lda split
         sta $d012
@@ -193,7 +193,7 @@ irqtop  lda sky             ; the intro swaps this and the split's source
         tya
         pha
         jsr spark
-        lda #$34            ; the intro keeps its colours under the I/O area
+        lda #$34
         sta $01
         jsr twinkle
         jsr twinkle
@@ -229,7 +229,6 @@ spark   dec alnext
 +       rts
 alnext  .byte 0
 cur     .byte $08           ; buffer on display
-sky     .byte $08           ; the part that never flips
 
 ; Add the newest row, and swap the row turning "far" for its filtered slices.
 newrow  ldy near+2

@@ -40,18 +40,12 @@ oldb  = $0509
 PACKED= $c000-(blobend-blob)
 ROW0  = 84           ; scaled coordinate of the first logo line
 ROWS  = 90
-tint  = $dc00        ; colours sit at the foot of the second bitmap, clear of the logo
-BOTTOM= 51+15*8-6    ; below here only $e000 is shown, so the tables fit in the other
-bits  = $d400        ; tables by x, built here to keep the file small
-bits1 = $d500
-left  = $d600
-right = $d700
-right1= $d800
-colr  = $d900        ; one cell further for thick lines
-FLIP  = $e000+$e000+29*320+39*8+7   ; pixel address + that of its lower twin
-FLIPC = tint+tint+1199              ; the same for colour cells
+bits  = $c400        ; tables by x, in the part of the second bitmap that never
+left  = $c500        ; shows: above the logo, only $e000 does
+right = $c600
+DUSK  = 155          ; speed of nightfall: 256 = eight lines a frame
 THEME = 377          ; frame the tune's main theme enters
-DRAW  = 6            ; frames from here to the first logo on screen
+DRAW  = 7            ; frames from here to the first logo on screen
 LEFT  = 32           ; screen x of scaled coordinate 0
 THINAT = 100         ; scale below which lines get thin
 
@@ -177,8 +171,57 @@ THINAT = 100         ; scale below which lines get thin
         sta col,x
         inx
         bne -
-        ldx #QUIET
-        jsr ticks
+        ; The quiet second is for work nobody sees. First, park the packed crawl
+        ; right below $c000. Top first: the two places may overlap.
+        ldy #0
+        lda #<blobend-$100
+        sta seg
+        lda #>blobend-$100
+        sta seg+1
+        lda #<$bf00
+        sta q
+        lda #>$bf00
+        sta q+1
+        ldx #>(blobend-blob+$ff)
+park    lda #3              ; pages per frame
+        sta count
+        jsr tick
+parked  ldy #$ff
+        cpx #1
+        beq last
+-       lda (seg),y
+        sta (q),y
+        dey
+        bne -
+        lda (seg),y
+        sta (q),y
+        dec seg+1
+        dec q+1
+        dex
+        dec count
+        bne parked
+        beq park
+last    lda (seg),y         ; stop at the first byte: the logo's code may
+        sta (q),y           ; start right below
+        cpy #<PACKED
+        beq +
+        dey
+        bcs last
++       lda #$d0            ; then clear what the text screen does not use
+        ldx #16
+        jsr clear
+        jsr tick
+        lda #$e8
+        ldx #23
+        jsr clear
+        ldy #$3f            ; a = 0
+-       sta $ff00,y
+        dey
+        bpl -
+-       jsr tick
+        lda jiffy
+        cmp #QUIET
+        bcc -
 
         ; clock wipe: cover the text screen in the border colour
         lda #0
@@ -230,7 +273,7 @@ swept   inc level
         cmp #SWEEP+1
         bne wipe1
 
-        ldx #6
+        ldx #2
         jsr ticks
         ; Dusk: night falls from the top. There are no shades between the two
         ; blues and black, so mix them line by line: 256 lines of black, 256 of
@@ -274,6 +317,7 @@ swept   inc level
         sta seg
         lda #>night+$200-8
         sta seg+1
+        sta row
 dusk    lda #278-256        ; below the window; the music has to wait for it
         jsr play
         ldy seg
@@ -287,8 +331,12 @@ dusk    lda #278-256        ; below the window; the music has to wait for it
 -       cmp $d012
         bne -
         jsr shade
+        lda row
+        clc
+        adc #DUSK
+        sta row
+        bcc dusk
         lda seg
-        sec
         sbc #8              ; the pattern's height, so it stands still
         sta seg
         bcs dusk
@@ -299,32 +347,12 @@ dusk    lda #278-256        ; below the window; the music has to wait for it
         lda #278-256
         jsr play
 
-        lda #$c0            ; clear both bitmaps, a few pages per frame
-        sta p+1
-        lda #0
-        sta p
-        ldx #$3f
-        ldy #0
-clear   txa
-        and #3
-        bne +
-        jsr tick
-+       lda #$34
-        sta $01
-        lda #0
--       sta (p),y
-        iny
-        bne -
-        lda #$35
-        sta $01
-        inc p+1
-        dex
-        bne clear
-        lda #0
-        ldy #$3f
--       sta $ff00,y
-        dey
-        bpl -
+        lda #$c0            ; clear the rest of both bitmaps
+        ldx #16
+        jsr clear
+        lda #$e0
+        ldx #8
+        jsr clear
 
         ; all stars, black for now
         ldx #NSTAR-1
@@ -337,30 +365,7 @@ clear   txa
         sta (p),y
         dex
         bpl -
-        ldx #TWIN0+TWINS-1  ; some again below, turned half a circle
--       sec
-        lda #<FLIP
-        sbc stlo,x
-        sta p
-        lda #>FLIP
-        sbc sthi,x
-        sta p+1
-        lda stbit,x
-        sta tmp
-        lda #0
-        ldy #8
--       lsr tmp
-        rol
-        dey
-        bne -
-        sta (p),y
-        dex
-        cpx #TWIN0
-        bcs --
-
         jsr tick
-        lda #$34
-        sta $01
         ldx #0
 -       txa
         and #7
@@ -371,32 +376,10 @@ clear   txa
         .next
         inx
         bne -
-        lda #$35
-        sta $01
-        jsr tick
-        lda #$34
-        sta $01
--       txa
-        and #7
-        tay
-        .for t = 3, t < 5, t += 1
-        lda pats+t*8,y
-        sta bits+t*$100,x
-        .next
-        lda col+1,x
-        sta colr,x
-        inx
-        bne -
-        lda #$f8
-        sta colr+255
-        lda #$35
-        sta $01
-        lda #$78            ; screen $dc00, bitmap $e000
+        lda #$08            ; screen $c000, bitmap $e000
         sta $d018
         sta show
         sta cur
-        sta sky
-        jsr swap
         lda #$c8
         sta $d016
         jsr tick
@@ -405,49 +388,10 @@ clear   txa
 
         lda #0              ; the stars come out one by one
         sta level
-        ; meanwhile, park the packed crawl right below $c000. Top first: the
-        ; two places may overlap.
-        ldy #0
-        lda #<blobend-$100
-        sta seg
-        lda #>blobend-$100
-        sta seg+1
-        lda #<$bf00
-        sta q
-        lda #>$bf00
-        sta q+1
-        ldx #>(blobend-blob+$ff)
-park    txa
-        and #1
-        bne +
-        jsr tick
-        stx count
-        jsr dawn
-        ldx count
-+       ldy #$ff
-        cpx #1
-        beq last
--       lda (seg),y
-        sta (q),y
-        dey
-        bne -
-        lda (seg),y
-        sta (q),y
-        jmp +
-last    lda (seg),y         ; stop at the first byte: the logo's code may
-        sta (q),y           ; start right below
-        cpy #<PACKED
-        beq +
-        dey
-        bcs last
-+       dec seg+1
-        dec q+1
-        dex
-        bne park
 -       jsr tick
         jsr dawn
         lda level
-        cmp #64
+        cmp #48
         bne -
 
         jsr tick            ; the next loop takes most of a frame
@@ -455,10 +399,10 @@ last    lda (seg),y         ; stop at the first byte: the logo's code may
         lda #$34
         sta $01
 paper   .for k = 0, k < 1000, k += 200
-        lda tint+k,x
+        lda screen+k,x
         bne +
-        lda #k < 600 ? $90 : $70
-        sta tint+k,x
+        lda #(k >= 200 && k < 800) ? $90 : $70
+        sta screen+k,x
 +
         .next
         inx
@@ -470,10 +414,9 @@ paper   .for k = 0, k < 1000, k += 200
 -       jsr tick            ; hold the stars until the theme is due
         lda jiffy
         cmp #<THEME-DRAW
-        bne -
         lda jiffy+1
-        cmp #>THEME-DRAW
-        bne -
+        sbc #>THEME-DRAW
+        bcc -
 
         lda #$20
         sta back
@@ -485,7 +428,7 @@ paper   .for k = 0, k < 1000, k += 200
         sta $fffa
         lda #>nmi
         sta $fffb
-        lda #BOTTOM
+        lda #51+BOXTOP-6    ; above, only $e000 is shown
         sta split
         sta $d012
         lda #1
@@ -560,12 +503,12 @@ warm    lda glow
         bcs warmed
         tay
         ldx #0
--       .for k = 0, k < 600, k += 200
-        lda tint+k,x
+-       .for k = 200, k < 800, k += 200
+        lda screen+k,x
         cmp ember,y
         bne +
         lda ember-1,y
-        sta tint+k,x
+        sta screen+k,x
 +
         .next
         inx
@@ -584,21 +527,6 @@ done    jsr wipe            ; both buffers empty, ending on $e000
 +       lda #0
         sta sold
         jsr stars
-        ldx #0              ; colours to where the crawl wants them
--       .for k = 0, k < 1000, k += 250
-        lda tint+k,x
-        sta screen+k,x
-        .next
-        inx
-        cpx #250
-        bne -
-        sei
-        lda #$08
-        sta show
-        sta cur
-        sta sky
-        jsr swap
-        cli
         lda #<PACKED
         sta src
         lda #>PACKED
@@ -627,6 +555,29 @@ play    cmp $d012           ; a = raster line to play at
         tax
 nap     rts
 
+; a = first page, x = pages, four per frame
+clear   sta p+1
+        lda #0
+        sta p
+        tay
+clear1  txa
+        and #3
+        bne +
+        jsr tick
++       lda #$34
+        sta $01
+        lda #0
+-       sta (p),y
+        iny
+        bne -
+        ldy #$35
+        sty $01
+        tay
+        inc p+1
+        dex
+        bne clear1
+        rts
+
 dawn    lda #$34            ; one frame of the stars coming out
         sta $01
         ldx #NSTAR-1
@@ -644,7 +595,6 @@ dawn    lda #$34            ; one frame of the stars coming out
         lda #0
 +       lsr
         lsr
-        lsr
         cmp strank,x
         bcc +
         lda strank,x
@@ -652,20 +602,7 @@ dawn    lda #$34            ; one frame of the stars coming out
         lda shades,y
         ldy #0
         sta (p),y
-        cpx #TWIN0+TWINS
-        bcs +
-        cpx #TWIN0
-        bcc +
-        sta tmp             ; its twin below
-        lda #<FLIPC
-        sbc p
-        sta p
-        lda #>FLIPC
-        sbc p+1
-        sta p+1
-        lda tmp
-        sta (p),y
-+       dex
+        dex
         bpl -
         lda #$35
         sta $01
@@ -693,29 +630,10 @@ hide    ldx next
         bne -
 +       rts
 
-; Trade places: normally the top of the screen is fixed and the bottom flips;
-; the logo needs it the other way round. Also moves the twinkling cells.
-swap    ldx #1
--       lda noflip+1,x
-        tay
-        lda irqtop+1,x
-        sta noflip+1,x
-        tya
-        sta irqtop+1,x
-        dex
-        bpl -
-        ldx #NTWINK-1
--       lda celhi,x
-        eor #(>screen) ^ (>tint)
-        sta celhi,x
-        dex
-        bpl -
-        rts
-
-flip    lda #$78
+flip    lda #$08
         ldx back
         beq +
-        lda #$70
+        lda #$00
 +       sta show
         lda #1
         sta pend
@@ -729,10 +647,10 @@ flip    lda #$78
 ; light the stars the logo no longer covers in either buffer
 stars   ldx next
         cpx #NSTAR
-        beq +
+        beq lit
         lda reveal,x
         cmp sold
-        bcc +
+        bcc lit
         inc next
         ldy order,x
         lda stlo,y
@@ -744,12 +662,14 @@ stars   ldx next
         ora stbit,y
         sta (p,x)
         lda p+1
+        cmp #$e8            ; higher up, the other bitmap holds tables
+        bcc +
         eor #$20
         sta p+1
         lda (p,x)
         ora stbit,y
         sta (p,x)
-        lda ccelo,y
++       lda ccelo,y
         sta p
         lda ccehi,y
         sta p+1
@@ -757,13 +677,13 @@ stars   ldx next
         lda shades,x
         ldx #0
         sta (p,x)
-        cpy #TWUP
+        cpy #NTWINK
         bcs stars
         lda twphase,y
         and #$7f
         sta twphase,y
         bpl stars
-+       rts
+lit     rts
 
 ; pos[128 +- i] = 128 +- i*scale/256
 scale   lda s_
@@ -1008,9 +928,9 @@ fade    lda s_
         ldx #$b0
 +       txa
         ldx #9
--       sta tint+(MIDROW-1)*40+15,x
-        sta tint+(MIDROW+0)*40+15,x
-        sta tint+(MIDROW+1)*40+15,x
+-       sta screen+(MIDROW-1)*40+15,x
+        sta screen+(MIDROW+0)*40+15,x
+        sta screen+(MIDROW+1)*40+15,x
         dex
         bpl -
 +       rts
@@ -1024,14 +944,15 @@ clrlo   .byte <(ccode+range(ROWS+1)*3)
 clrhi   .byte >(ccode+range(ROWS+1)*3)
         .include "../build/logo.asm"
 
-        .align 256
 pats    .byte $c0,$60,$30,$18,$0c,$06,$03,$03   ; the pair never straddles
-        .byte $80,$40,$20,$10,$08,$04,$02,$01
         .byte $ff,$7f,$3f,$1f,$0f,$07,$03,$01
         .byte $c0,$e0,$f0,$f8,$fc,$fe,$ff,$80
-        .byte $80,$c0,$e0,$f0,$f8,$fc,$fe,$ff
 
         .align 256
+colr    .byte (range(255)+1) & $f8, $f8         ; one cell further for thick lines
+bits1   .byte [$80,$40,$20,$10,$08,$04,$02,$01] x 32
+right1  .byte [$80,$c0,$e0,$f0,$f8,$fc,$fe,$ff] x 32
+
 ; One store per logo line; the copy $200 on serves the other bitmap.
 ccode   .for r = 0, r <= ROWS, r += 1
         sta LINE(r),x

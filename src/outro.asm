@@ -280,9 +280,10 @@ jump   ldy #0               ; streak colours by distance
        dec cnt
        bne -
 
-tunnel lda #160
+tunnel lda #64              ; two waves
        sta cnt
--      jsr vsync
+-      lda #3               ; the music is slow: a step every third frame
+       jsr pause
        lda cnt              ; falling index: the rings run outwards
        and #31
        clc
