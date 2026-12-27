@@ -4,6 +4,7 @@ A Star Wars style opening for the PAL C64: clock wipe, logo, perspective crawl,
 and a jump to light speed.
 
     make run      # play in VICE
+    make load     # load only; type RUN to start
     make d81      # bootable disk image, build/alliance.d81
     make check    # compare the crawl with a Python reference and check timing
 

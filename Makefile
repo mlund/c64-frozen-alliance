@@ -30,6 +30,9 @@ build/alliance.d81: build/frozen-alliance.prg
 d81: build/alliance.d81
 run: build/frozen-alliance.prg
 	$(VICE) $<
+# Stops at READY, so RUN starts the show.
+load: build/frozen-alliance.prg
+	$(VICE) -autoload $<
 check: build/frozen-alliance.prg
 	python3 tools/check.py
 # VICE reports hitting the cycle limit as an error.
@@ -38,4 +41,4 @@ shot: build/frozen-alliance.prg build/baseline.prg
 	-$(VICE) $(SHOT) build/baseline.png build/baseline.prg >/dev/null 2>&1
 clean:
 	rm -rf build
-.PHONY: d81 run check shot clean
+.PHONY: d81 run load check shot clean
