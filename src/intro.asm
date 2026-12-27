@@ -41,7 +41,15 @@ PACKED= $c000-(blobend-blob)
 ROW0  = 84           ; scaled coordinate of the first logo line
 ROWS  = 90
 tint  = $dc00        ; colours sit at the foot of the second bitmap, clear of the logo
-BOTTOM= 51+22*8-6    ; below here only $e000 is shown
+BOTTOM= 51+15*8-6    ; below here only $e000 is shown, so the tables fit in the other
+bits  = $d400        ; tables by x, built here to keep the file small
+bits1 = $d500
+left  = $d600
+right = $d700
+right1= $d800
+colr  = $d900        ; one cell further for thick lines
+FLIP  = $e000+$e000+29*320+39*8+7   ; pixel address + that of its lower twin
+FLIPC = tint+tint+1199              ; the same for colour cells
 THEME = 377          ; frame the tune's main theme enters
 DRAW  = 6            ; frames from here to the first logo on screen
 LEFT  = 32           ; screen x of scaled coordinate 0
@@ -329,6 +337,60 @@ clear   txa
         sta (p),y
         dex
         bpl -
+        ldx #NTWINK+TWINS-1 ; some again below, turned half a circle
+-       sec
+        lda #<FLIP
+        sbc stlo,x
+        sta p
+        lda #>FLIP
+        sbc sthi,x
+        sta p+1
+        lda stbit,x
+        sta tmp
+        lda #0
+        ldy #8
+-       lsr tmp
+        rol
+        dey
+        bne -
+        sta (p),y
+        dex
+        cpx #NTWINK
+        bcs --
+
+        jsr tick
+        lda #$34
+        sta $01
+        ldx #0
+-       txa
+        and #7
+        tay
+        .for t = 0, t < 3, t += 1
+        lda pats+t*8,y
+        sta bits+t*$100,x
+        .next
+        inx
+        bne -
+        lda #$35
+        sta $01
+        jsr tick
+        lda #$34
+        sta $01
+-       txa
+        and #7
+        tay
+        .for t = 3, t < 5, t += 1
+        lda pats+t*8,y
+        sta bits+t*$100,x
+        .next
+        lda col+1,x
+        sta colr,x
+        inx
+        bne -
+        lda #$f8
+        sta colr+255
+        lda #$35
+        sta $01
         lda #$78            ; screen $dc00, bitmap $e000
         sta $d018
         sta show
@@ -362,18 +424,22 @@ park    txa
         stx count
         jsr dawn
         ldx count
-+       ldy #0
++       ldy #$ff
         cpx #1
-        bne +
-        ldy #<PACKED        ; last page: the logo's code may start right below
-+       sty tmp
-        ldy #$ff
+        beq last
 -       lda (seg),y
         sta (q),y
-        cpy tmp
+        dey
+        bne -
+        lda (seg),y
+        sta (q),y
+        jmp +
+last    lda (seg),y         ; stop at the first byte: the logo's code may
+        sta (q),y           ; start right below
+        cpy #<PACKED
         beq +
         dey
-        bcs -
+        bcs last
 +       dec seg+1
         dec q+1
         dex
@@ -561,35 +627,6 @@ play    cmp $d012           ; a = raster line to play at
         tax
 nap     rts
 
-shade   ldx #9              ; put the colour change between two lines
--       dex
-        bne -
-        ldx #0
-line    lda (p),y           ; 63 cycles, one raster line
-        sta $d020
-        jsr nap
-        jsr nap
-        nop
-        nop
-        nop
-        nop
-        nop
-        bit p
-        iny
-        bne +
-        inc p+1
-        jmp ++
-+       nop
-        nop
-        bit p
-+       dex
-        bne line
-        iny                 ; and below it
-        lda (p),y
-        sta $d020
-        rts
-        .cerror (>shade) != (>(*-1)), "dusk loop crosses a page"
-
 dawn    lda #$34            ; one frame of the stars coming out
         sta $01
         ldx #NSTAR-1
@@ -615,7 +652,20 @@ dawn    lda #$34            ; one frame of the stars coming out
         lda shades,y
         ldy #0
         sta (p),y
-        dex
+        cpx #NTWINK+TWINS
+        bcs +
+        cpx #NTWINK
+        bcc +
+        sta tmp             ; its twin below
+        lda #<FLIPC
+        sbc p
+        sta p
+        lda #>FLIPC
+        sbc p+1
+        sta p+1
+        lda tmp
+        sta (p),y
++       dex
         bpl -
         lda #$35
         sta $01
@@ -975,19 +1025,47 @@ clrhi   .byte >(ccode+range(ROWS+1)*3)
         .include "../build/logo.asm"
 
         .align 256
-colr    .byte (range(255)+1) & $f8, $f8         ; one further for thick lines
-bits    .byte [$c0,$60,$30,$18,$0c,$06,$03,$03] x 32    ; the pair never straddles
-bits1   .byte [$80,$40,$20,$10,$08,$04,$02,$01] x 32
-left    .byte [$ff,$7f,$3f,$1f,$0f,$07,$03,$01] x 32
-right   .byte [$c0,$e0,$f0,$f8,$fc,$fe,$ff,$80] x 32
-right1  .byte [$80,$c0,$e0,$f0,$f8,$fc,$fe,$ff] x 32
+pats    .byte $c0,$60,$30,$18,$0c,$06,$03,$03   ; the pair never straddles
+        .byte $80,$40,$20,$10,$08,$04,$02,$01
+        .byte $ff,$7f,$3f,$1f,$0f,$07,$03,$01
+        .byte $c0,$e0,$f0,$f8,$fc,$fe,$ff,$80
+        .byte $80,$c0,$e0,$f0,$f8,$fc,$fe,$ff
 
+        .align 256
 ; One store per logo line; the copy $200 on serves the other bitmap.
 ccode   .for r = 0, r <= ROWS, r += 1
         sta LINE(r),x
         .next
 rowlo   .byte <LINE(range(ROWS+1))
 rowhi   .byte >LINE(range(ROWS+1))
+shade   ldx #9              ; put the colour change between two lines
+-       dex
+        bne -
+        ldx #0
+line    lda (p),y           ; 63 cycles, one raster line
+        sta $d020
+        jsr nap
+        jsr nap
+        nop
+        nop
+        nop
+        nop
+        nop
+        bit p
+        iny
+        bne +
+        inc p+1
+        jmp ++
++       nop
+        nop
+        bit p
++       dex
+        bne line
+        iny                 ; and below it
+        lda (p),y
+        sta $d020
+        rts
+        .cerror (>shade) != (>(*-1)), "dusk loop crosses a page"
         .fill ccode+$200-*
         .for r = 0, r <= ROWS, r += 1
         sta LINE(r)-$2000,x

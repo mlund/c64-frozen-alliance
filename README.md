@@ -17,6 +17,8 @@ music: *Star Wars - Leia's Theme* by LMan. Set `HVSC=` if it is not in
 
 - `tools/gen.py` unrolls the crawl. Each character cell has a fixed place on every
   line, so pre-scaled slices replace per-pixel work: 25 steps/s at 320 pixels.
+- The stars below the logo are the upper sky turned half a circle. Those behind the
+  text are sprites while it scrolls: the renderer has no time to draw around them.
 - The logo needs two full bitmaps where the crawl lives, so the crawl stays packed
   until the logo is gone.
 - The finale runs in the memory the crawl leaves behind, so nothing loads mid-show.

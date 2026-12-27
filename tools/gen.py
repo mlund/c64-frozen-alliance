@@ -94,7 +94,8 @@ def patch(name, ids):
 patch("patch2", order[950:])
 o.append(' .include "../src/outro.asm"\ncrawlend\n* = $c400')
 patch("patch1", order[:950])
-o.append(' .cerror * > $d000, "patch1 too big"')
+o.append(' .cerror * > $d000, "patch1 too big"\n .include "sprites.asm"\n .include "../src/under.asm"\n'
+         ' .cerror * > $d2c0, "runs into the second bitmap"')
 
 out = ROOT / "build" / "render.asm"
 out.parent.mkdir(exist_ok=True)

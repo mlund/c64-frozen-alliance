@@ -10,7 +10,7 @@ build/crawl.lz: build/image.bin tools/pack.py
 	python3 tools/pack.py $< build/crawl.lbl $@
 
 # The intro borrows the resident routines, so it needs their addresses.
-build/image.bin: src/main.asm src/outro.asm build/render.asm
+build/image.bin: src/main.asm src/outro.asm src/under.asm build/render.asm
 	cp "$(SID)" build/music.sid
 	64tass -q -a -b -C -D SIDFILE='"../build/music.sid"' -l build/crawl.lbl -o $@ $<
 	64tass -q -a -b -C -D SIDFILE='"../build/music.sid"' --dump-labels -l build/finale.lbl -o /dev/null $<

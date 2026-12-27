@@ -53,6 +53,13 @@ dist   = TAB+$1300   ; 1000 cells: distance from the centre
        sta pend
 -      lda pend
        bne -
+       jsr surface          ; sprites back to pixels, so they can move along
+       ldy #$35
+       sty $01
+       lda #0
+       sta $d015
+       dey
+       sty $01
        jsr hush
        sta yfrac
        sta vel
@@ -137,7 +144,7 @@ empty  lda p
        bne column
        ldy t1
        iny
-       cpy #TOP*8
+       cpy #200
        bne scan
 
        ; the rest queue up above the screen

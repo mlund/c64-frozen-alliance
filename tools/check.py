@@ -106,8 +106,10 @@ def finale():
 
 # The intro must leave every star and nothing of the logo.
 sky = bytearray(TOPROW * 320)
-for cell, x, y, _ in logo.stars()[0]:
-    sky[cell * 8 + y] |= 128 >> x
+beside, _ = logo.lower(logo.stars()[0])
+for cell, x, y in [s[:3] for s in logo.stars()[0]] + [logo.mirror(*s) for s in beside]:
+    if cell < TOPROW * 40:
+        sky[cell * 8 + y] |= 128 >> x
 
 bad = 0
 skies = set()
@@ -116,6 +118,9 @@ with ThreadPoolExecutor(3) as pool:
     for step, ram in zip(TICKS, pool.map(run, TICKS)):
         got = screen(ram, 0xC000 if ram[0x0A] else 0xE000)
         want = reference(step)
+        for x, y in map(logo.at, beside):       # the crawl must leave these alone
+            if y >= TOPROW * 8:
+                want[y - TOPROW * 8][x] = 1
         skies.add(ram[0xC000:0xC000 + 40 * (TOPROW - 1)])
         diff = sum(a != b for g, w in zip(got, want) for a, b in zip(g, w))
         stray = sum(a != b for a, b in zip(ram[0xE000:], sky))

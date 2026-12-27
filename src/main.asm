@@ -207,31 +207,6 @@ nmi     rti
 cur     .byte $08           ; buffer on display
 sky     .byte $08           ; the part that never flips
 
-; one star per call, so the cost stays flat
-twinkle ldx star
-        bne +
-        ldx #NTWINK
-+       dex
-        stx star
-        lda twphase,x
-        bmi +               ; the logo still covers it
-        lda cello,x
-        sta cellp
-        lda celhi,x
-        sta cellp+1
-        lda twphase,x
-        clc
-        adc twspeed,x
-        and #31
-        sta twphase,x
-        tay
-        lda glow,y
-        ldy #0
-        sta (cellp),y
-+       rts
-glow    .byte $10,$10,$10,$10,$10,$10,$f0,$f0,$c0,$c0,$b0,$b0,$b0,$c0,$f0,$10
-        .byte $10,$10,$10,$d0,$30,$e0,$60,$b0,$60,$e0,$30,$10,$10,$f0,$10,$10
-
 ; Add the newest row, and swap the row turning "far" for its filtered slices.
 newrow  ldy near+2
         lda idlo0,y
@@ -291,6 +266,31 @@ advance inc 2,x
 music   .binary SIDFILE, $7e    ; PSID header + load address
 
         .include "../build/twinkle.asm"
+; one star per call, so the cost stays flat
+twinkle ldx star
+        bne +
+        ldx #NTWINK
++       dex
+        stx star
+        lda twphase,x
+        bmi +               ; the logo still covers it
+        lda cello,x
+        sta cellp
+        lda celhi,x
+        sta cellp+1
+        lda twphase,x
+        clc
+        adc twspeed,x
+        and #31
+        sta twphase,x
+        tay
+        lda glow,y
+        ldy #0
+        sta (cellp),y
++       rts
+glow    .byte $10,$10,$10,$10,$10,$10,$f0,$f0,$c0,$c0,$b0,$b0,$b0,$c0,$f0,$10
+        .byte $10,$10,$10,$d0,$30,$e0,$60,$b0,$60,$e0,$30,$10,$10,$f0,$10,$10
+
         .cerror * > $2000, "resident data too big"
 
 * = $2000
@@ -301,11 +301,24 @@ crawl   ldx #0
 -       .for p = 0, p < $10, p += 1
         sta ring+p*$100,x
         .next
-        .for p = $d4, p < $e0, p += 1
-        sta p*$100,x        ; crawl window of the hidden bitmap
-        .next
         inx
         bne -
+        ldx #$2e            ; sprites for the stars behind the text
+-       ldy #$34
+        sty $01
+        ldy sprites,x
+        lda #$35
+        sta $01
+        lda usable,x
+        beq +
+        tya
+        sta $d000,x
++       dex
+        bpl -
+        lda #$34
+        sta $01
+        jsr under
+        lda #0
         ldx #far+2-head
 -       cpx #back-head
         bcc +
@@ -324,13 +337,14 @@ skip    dex
         sta far+1
         lda #FARROW
         sta far+2
-        ldx #39
+        ldx #28             ; the text's width up there
 -       lda #$90            ; far rows fade out
         sta screen+TOP*40,x
         lda #$80
         sta screen+TOP*40+40,x
         dex
-        bpl -
+        cpx #11
+        bcs -
         lda #$20            ; $e000 is shown, so draw $c000 first
         sta back
         lda #RATE
@@ -347,5 +361,6 @@ skip    dex
         sta age
         sta late
         jmp main
+        .include "../build/usable.asm"
         .include "../build/render.asm"
         .cerror crawlend > ring, "finale runs into the ring by ", crawlend-ring

@@ -2,6 +2,8 @@
 import math
 import random
 
+from model import LINES, TOPROW, edges
+
 LINE1, LINE2 = "THE FROZEN", "ALLIANCE"
 HOLD = 100                # frames at full size
 STEPS = 175               # zoom table entries, two frames each
@@ -85,6 +87,49 @@ def stars():
     return out, rnd
 
 
+def mirror(cell, x, y, *_):
+    """The sky below the logo is the sky above, turned half a circle."""
+    return 1199 - cell, 7 - x, 7 - y
+
+
+def at(star):
+    """Screen x, y of a star's lower twin."""
+    cell, x, y = mirror(*star)
+    return cell % 40 * 8 + x, cell // 40 * 8 + y
+
+
+def lower(st):
+    """Stars to repeat below: beside the crawl, and behind it by sprite.
+
+    Eight sprites at fixed places cost the renderer little; most hold two
+    stars."""
+    side, behind = [], []
+    for s in st:
+        cell = mirror(*s)[0]
+        row, col = divmod(cell, 40)
+        if s[0] < 200 or 0xF2C0 <= 0xE000 + cell * 8 < 0xF300:
+            continue                # that corner of the other bitmap is taken
+        e = edges(min(LINES - 1, (row - TOPROW) * 8 + 7)) if row >= TOPROW else [160, 160]
+        (side if col < e[0] // 8 or col > e[-1] // 8 else behind).append(s)
+    groups = []
+    room = 111 - len(st) - len(side)    # the finale can move no more
+    for n in range(8):
+        # Pairs where possible, far from the sprites already placed.
+        def worth(g):
+            return (len(g), min([math.dist(at(g[0]), at(h[0][0])) for h in groups] or [0]),
+                    math.dist(at(g[0]), at(g[-1])))
+        pairs = [[s] for s in behind] + [
+            [s, t] for s in behind for t in behind
+            if at(s) < at(t) and at(t)[0] - at(s)[0] < 24 and abs(at(t)[1] - at(s)[1]) < 21]
+        pairs = [g for g in pairs if len(g) <= room - (7 - n)]
+        g = max(pairs, key=worth)
+        room -= len(g)
+        groups.append((g, min(at(s)[0] for s in g), min(at(s)[1] for s in g)))
+        behind = [s for s in behind if s not in g]
+    groups.sort(key=lambda g: g[2])     # neighbours in line order share bus time
+    return side, groups
+
+
 def bands(vert, horz):
     """Code that paints the logo's rows, top to bottom."""
     o = ["bands"]
@@ -142,6 +187,41 @@ def dots():
             for n in range(15) for row in m]
 
 
+def sprites(path, groups, hue):
+    """Shapes and registers of the sprites, and what the finale needs to turn
+    them back into pixels."""
+    regs, used, shapes, ad, bit = [0] * 0x2F, [0] * 0x2F, [], [], []
+    for r in (0x10, 0x15, 0x17, 0x1B, 0x1C, 0x1D):
+        used[r] = 1
+    i = 0
+    for n, (g, x0, y0) in enumerate(groups):
+        shape = [0] * 64
+        for s in g:
+            x, y = at(s)
+            shape[(y - y0) * 3 + (x - x0) // 8] |= 128 >> (x - x0) % 8
+            cell, px, py = mirror(*s)
+            ad.append(0xE000 + cell * 8 + py)
+            bit.append(128 >> px)
+        shapes += shape
+        for r, v in ((2 * n, x0 + 24 & 255), (2 * n + 1, y0 + 50), (0x27 + n, hue[i])):
+            regs[r], used[r] = v, 1
+        regs[0x10] |= (x0 + 24 >> 8) << n
+        regs[0x15] |= 1 << n
+        i += len(g)
+    regs[0x1B] = 255                # behind the text
+
+    def table(label, v):
+        return [f"{label} .byte {','.join(map(str, v))}"]
+
+    o = [f"BEHIND = {len(ad)}"] + table("inlo", [a & 255 for a in ad])
+    o += table("inhi", [a >> 8 for a in ad]) + table("inbit", bit)
+    o += table("inhue", [h * 16 for h in hue])
+    o += table("sprites", regs)
+    o += [' .cerror * > $d000, "tables run into the shapes"', "* = $d000"] + table("shapes", shapes)
+    path.with_name("sprites.asm").write_text("\n".join(o) + "\n")
+    path.with_name("usable.asm").write_text("\n".join(table("usable", used)) + "\n")
+
+
 def emit(path):
     def data(label, values):
         v = [str(int(x) & 255) for x in values]
@@ -162,14 +242,23 @@ def emit(path):
     o += data("zoom", zoom())
     o += bands(vert, horz)
     st, rnd = stars()
-    st[24:] = sorted(st[24:], key=lambda s: -s[3])
+    side, groups = lower(st)
+    behind = [s for g in groups for s in g[0]]
+    rest = [s for s in st if s not in side + behind]
+    st = rest[:24] + behind + side + rest[24:]
     order = sorted(range(80), key=lambda i: -st[i][3])
     ad = [0xE000 + c * 8 + y for c, x, y, _ in st]
     o += ["NSTAR = 80"] + data("order", order) + data("reveal", [st[i][3] for i in order])
     o += data("stlo", ad) + data("sthi", [a >> 8 for a in ad])
     o += data("stbit", [128 >> x for _, x, _, _ in st])
     o += data("ccelo", [s[0] for s in st]) + data("ccehi", [0xDC + (s[0] >> 8) for s in st])
-    o += data("strank", [rnd.choice((4, 3, 2, 1)) for _ in st])    # index into shades
+    rank = [rnd.choice((4, 3, 2, 1)) for _ in st]    # index into shades
+    i = 24
+    for g, _, _ in groups:          # a sprite has one colour
+        rank[i:i + len(g)] = [rank[i]] * len(g)
+        i += len(g)
+    o += data("strank", rank) + [f"TWINS = {len(side + behind)}"]
+    sprites(path, groups, [(0, 11, 12, 15, 1)[r] for r in rank[24:24 + len(behind)]])
     o += [f"WIPE = {WIPE}", f"SOFT = {SOFT}", f"SWEEP = {SWEEP}"]
     o += data("ease", ease()) + data("dots", dots())
     path.with_name("angle.asm").write_text("\n".join(data("angle", angles())) + "\n")
