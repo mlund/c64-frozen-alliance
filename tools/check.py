@@ -49,7 +49,7 @@ def timing():
     log.unlink(missing_ok=True)
     mon.write_text(f"trace exec ${main}\ntrace exec ${drawn}\n")
     subprocess.run(VICE + ["-monlog", "-monlogname", str(log), "-moncommands", str(mon),
-                           "-limitcycles", "90000000", str(B / "crawl.prg")],
+                           "-limitcycles", "93000000", str(B / "crawl.prg")],
                    timeout=60, **QUIET)
     hits = [(pc, int(t)) for pc, t in
             re.findall(r"^\.C:(\w{4}).*?(\d{5,})\s*$", log.read_text(errors="ignore"), re.M)]

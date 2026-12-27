@@ -14,7 +14,7 @@ build/image.bin: src/main.asm src/outro.asm build/render.asm
 	cp "$(SID)" build/music.sid
 	64tass -q -a -b -C -D SIDFILE='"../build/music.sid"' -l build/crawl.lbl -o $@ $<
 	64tass -q -a -b -C -D SIDFILE='"../build/music.sid"' --dump-labels -l build/finale.lbl -o /dev/null $<
-	grep -E '^(back|show|pend|split|rate|jiffy|src|screen|music|irq|nmi|cur|unpack|twphase|NTWINK|angle)[[:space:]]' build/crawl.lbl > build/resident.asm
+	grep -E '^(back|show|pend|split|rate|jiffy|src|screen|music|irq|nmi|cur|unpack|twphase|NTWINK|angle|noflip|irqtop|sky|celhi)[[:space:]]' build/crawl.lbl > build/resident.asm
 
 build/render.asm: tools/gen.py tools/model.py tools/logo.py crawl.txt
 	python3 tools/gen.py

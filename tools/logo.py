@@ -7,8 +7,8 @@ HOLD = 100                # frames at full size
 STEPS = 175               # zoom table entries, two frames each
 WIPE = 138                # frames: closes on the tune's first landing note (even, < 171)
 SKY = 15                  # character rows with stars
-BOX = 7                   # first character row the logo may touch
-MID_Y = 100               # screen line it shrinks towards
+MID_Y = SKY * 4           # screen line the logo shrinks towards: mid-sky
+BOX = (MID_Y - 44) // 8   # first character row it may touch
 
 # Polygons on a grid five units high. Horizontal edges sit on whole units: rows
 # between them are identical, so each band is built once and stamped down.
@@ -72,15 +72,13 @@ def stars():
     rnd = random.Random(7)
     # The vanishing point stays empty: its colours fade with the logo.
     free = [r * 40 + c for r in range(SKY) for c in range(40)
-            if not (11 <= r <= 13 and 15 <= c <= 24)]
+            if not (MID_Y // 8 - 1 <= r <= MID_Y // 8 + 1 and 15 <= c <= 24)]
     out = []
     for cell in rnd.sample(free, 80):
         r, c = divmod(cell, 40)
-        reveal = 255
-        if r >= BOX:
-            dx = max(c * 8 - 160, 160 - c * 8 - 8, 0) - 10
-            dy = max(r * 8 - MID_Y, MID_Y - r * 8 - 8, 0) - 4
-            reveal = max(0, min(254, int(max(dx / 127, dy / 45) * 256)))
+        dx = max(c * 8 - 160, 160 - c * 8 - 8, 0) - 10
+        dy = max(r * 8 - MID_Y, MID_Y - r * 8 - 8, 0) - 4
+        reveal = max(0, min(254, int(max(dx / 127, dy / 45) * 256)))
         out.append((cell, rnd.randrange(8), rnd.randrange(8), reveal))
     return out, rnd
 
@@ -135,7 +133,7 @@ def emit(path):
     vert = [s for s in seg if s[0] == s[2]]
     horz = [s for s in seg if s[1] == s[3]]
     diag = [s for s in seg if s not in vert and s not in horz]
-    o = [f"ND = {len(diag)}", f"HOLD = {HOLD}", f"STEPS = {STEPS}", f"BOXTOP = {BOX * 8}"]
+    o = [f"ND = {len(diag)}", f"HOLD = {HOLD}", f"STEPS = {STEPS}", f"BOXTOP = {MID_Y - 44}", f"MIDROW = {MID_Y // 8}"]
     for k, field in enumerate(("x0", "y0", "x1", "y1")):
         if field != "x1":
             o += data("d" + field, [s[k] + 128 for s in diag])
@@ -152,7 +150,7 @@ def emit(path):
     o += ["NSTAR = 80"] + data("order", order) + data("reveal", [st[i][3] for i in order])
     o += data("stlo", ad) + data("sthi", [a >> 8 for a in ad])
     o += data("stbit", [128 >> x for _, x, _, _ in st])
-    o += data("ccelo", [s[0] for s in st]) + data("ccehi", [0xC0 + (s[0] >> 8) for s in st])
+    o += data("ccelo", [s[0] for s in st]) + data("ccehi", [0xDC + (s[0] >> 8) for s in st])
     o += data("strank", [rnd.choice((4, 3, 2, 1)) for _ in st])    # index into shades
     o += [f"WIPE = {WIPE}"]
     path.with_name("angle.asm").write_text("\n".join(data("angle", angles())) + "\n")

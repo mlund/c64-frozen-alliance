@@ -181,7 +181,7 @@ noflip  lda cur
         pha
         jsr music+3
         jmp restore
-irqtop  lda #$08            ; the sky always comes from $e000
+irqtop  lda sky             ; the intro swaps this and the split's source
         sta $d018
         lda split
         sta $d012
@@ -192,6 +192,8 @@ irqtop  lda #$08            ; the sky always comes from $e000
         pha
         tya
         pha
+        lda #$34            ; the intro keeps its colours under the I/O area
+        sta $01
         jsr twinkle
         jsr twinkle
 restore pla
@@ -203,6 +205,7 @@ restore pla
         pla
 nmi     rti
 cur     .byte $08           ; buffer on display
+sky     .byte $08           ; the part that never flips
 
 ; one star per call, so the cost stays flat
 twinkle ldx star
@@ -334,9 +337,12 @@ skip    dex
         sta rate
         lda #SPLIT
         sta split
-        lda jiffy           ; just past a split: two full frames for step one
+        ldx #2              ; two frames for step one, counted from the new split
+-       lda jiffy           ; line; the first one may still be the logo's
 -       cmp jiffy
         beq -
+        dex
+        bne --
         lda #0
         sta age
         sta late

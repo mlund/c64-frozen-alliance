@@ -34,8 +34,10 @@ oldb  = $0509
 PACKED= $c000-(blobend-blob)
 ROW0  = 84           ; scaled coordinate of the first logo line
 ROWS  = 90
+tint  = $dc00        ; colours sit at the foot of the second bitmap, clear of the logo
+BOTTOM= 51+22*8-6    ; below here only $e000 is shown
 THEME = 377          ; frame the tune's main theme enters
-DRAW  = 5            ; frames from here to the first logo on screen
+DRAW  = 4            ; frames from here to the first logo on screen
 LEFT  = 32           ; screen x of scaled coordinate 0
 THINAT = 100         ; scale below which lines get thin
 
@@ -166,10 +168,12 @@ clear   txa
         lda $dd00           ; VIC bank 3
         and #$fc
         sta $dd00
-        lda #$08
+        lda #$78            ; screen $dc00, bitmap $e000
         sta $d018
         sta show
         sta cur
+        sta sky
+        jsr swap
         lda #$c8
         sta $d016
         jsr tick
@@ -178,7 +182,9 @@ clear   txa
 
         lda #1              ; brighten each star up to its own shade
         sta level
-dawn    ldx #NSTAR-1
+dawn    lda #$34
+        sta $01
+        ldx #NSTAR-1
 -       lda ccelo,x
         sta p
         lda ccehi,x
@@ -192,6 +198,8 @@ dawn    ldx #NSTAR-1
         sta (p),y
         dex
         bpl -
+        lda #$35
+        sta $01
         ldx #10
         jsr ticks
         inc level
@@ -229,16 +237,20 @@ park    txa
 
         jsr tick            ; the next loop takes most of a frame
         ldx #0              ; the logo is yellow; stars bring their own shade
+        lda #$34
+        sta $01
 paper   .for k = 0, k < 1000, k += 250
-        lda screen+k,x
+        lda tint+k,x
         bne +
         lda #$70
-        sta screen+k,x
+        sta tint+k,x
 +
         .next
         inx
         cpx #250
         bne paper
+        lda #$35
+        sta $01
 
 -       jsr tick            ; hold the stars until the theme is due
         lda jiffy
@@ -258,7 +270,7 @@ paper   .for k = 0, k < 1000, k += 250
         sta $fffa
         lda #>nmi
         sta $fffb
-        lda #51+BOXTOP-6    ; the upper sky exists in one buffer only
+        lda #BOTTOM
         sta split
         sta $d012
         lda #1
@@ -330,6 +342,21 @@ done    jsr wipe            ; both buffers empty, ending on $e000
 +       lda #0
         sta sold
         jsr stars
+        ldx #0              ; colours to where the crawl wants them
+-       .for k = 0, k < 1000, k += 250
+        lda tint+k,x
+        sta screen+k,x
+        .next
+        inx
+        cpx #250
+        bne -
+        sei
+        lda #$08
+        sta show
+        sta cur
+        sta sky
+        jsr swap
+        cli
         lda #<PACKED
         sta src
         lda #>PACKED
@@ -379,10 +406,29 @@ hide    ldx next
         bne -
 +       rts
 
-flip    lda #$08
+; Trade places: normally the top of the screen is fixed and the bottom flips;
+; the logo needs it the other way round. Also moves the twinkling cells.
+swap    ldx #1
+-       lda noflip+1,x
+        tay
+        lda irqtop+1,x
+        sta noflip+1,x
+        tya
+        sta irqtop+1,x
+        dex
+        bpl -
+        ldx #NTWINK-1
+-       lda celhi,x
+        eor #(>screen) ^ (>tint)
+        sta celhi,x
+        dex
+        bpl -
+        rts
+
+flip    lda #$78
         ldx back
         beq +
-        lda #$00
+        lda #$70
 +       sta show
         lda #1
         sta pend
@@ -411,14 +457,12 @@ stars   ldx next
         ora stbit,y
         sta (p,x)
         lda p+1
-        cmp #$e6            ; higher up, the other buffer is screen memory
-        bcc one
         eor #$20
         sta p+1
         lda (p,x)
         ora stbit,y
         sta (p,x)
-one     lda ccelo,y
+        lda ccelo,y
         sta p
         lda ccehi,y
         sta p+1
@@ -678,9 +722,9 @@ fade    lda s_
         ldx #$b0
 +       txa
         ldx #9
--       sta screen+11*40+15,x
-        sta screen+12*40+15,x
-        sta screen+13*40+15,x
+-       sta tint+(MIDROW-1)*40+15,x
+        sta tint+(MIDROW+0)*40+15,x
+        sta tint+(MIDROW+1)*40+15,x
         dex
         bpl -
         rts
