@@ -30,8 +30,8 @@ turn  = $c400        ; wipe position of every cell
 edge  = $c800        ; glyph by distance from the wipe: solid, dither, 0 = not yet
 QUIET = 50           ; frames of music before anything moves
 pos   = $0400        ; coordinate -> scaled coordinate
-col   = $0600        ; x & $f8, built here to save a page in the file
-lbuf  = $0500        ; one row of the logo, every eighth byte
+col   = $0700        ; x & $f8, built here to save a page in the file
+lbuf  = $0500        ; one row of the logo, every eighth byte up to $0638
 oldl  = $0501        ; per buffer, in the gaps of lbuf
 oldr  = $0503
 oldt  = $0505
@@ -308,14 +308,19 @@ park    txa
         stx count
         jsr dawn
         ldx count
-+       ldy #$ff
++       ldy #0
+        cpx #1
+        bne +
+        ldy #<PACKED        ; last page: the logo's code may start right below
++       sty tmp
+        ldy #$ff
 -       lda (seg),y
         sta (q),y
+        cpy tmp
+        beq +
         dey
-        bne -
-        lda (seg),y
-        sta (q),y
-        dec seg+1
+        bcs -
++       dec seg+1
         dec q+1
         dex
         bne park
