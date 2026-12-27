@@ -94,7 +94,7 @@ def finale():
     log, mon = top / "finale.log", top / "finale.mon"
     mon.write_text("".join(f"trace exec ${at[p]}\n" for p in phases))
     subprocess.run(VICE + ["-monlog", "-monlogname", str(log), "-moncommands", str(mon),
-                           "-limitcycles", "50000000", str(top / "build/crawl.prg")],
+                           "-limitcycles", "53000000", str(top / "build/crawl.prg")],
                    timeout=60, **QUIET)
     name = {at[p].zfill(4): p for p in phases}
     seen = {p: [] for p in phases}

@@ -34,6 +34,8 @@ oldb  = $0509
 PACKED= $c000-(blobend-blob)
 ROW0  = 84           ; scaled coordinate of the first logo line
 ROWS  = 90
+THEME = 377          ; frame the tune's main theme enters
+DRAW  = 5            ; frames from here to the first logo on screen
 LEFT  = 32           ; screen x of scaled coordinate 0
 THINAT = 100         ; scale below which lines get thin
 
@@ -225,6 +227,7 @@ park    txa
         dex
         bne park
 
+        jsr tick            ; the next loop takes most of a frame
         ldx #0              ; the logo is yellow; stars bring their own shade
 paper   .for k = 0, k < 1000, k += 250
         lda screen+k,x
@@ -236,6 +239,14 @@ paper   .for k = 0, k < 1000, k += 250
         inx
         cpx #250
         bne paper
+
+-       jsr tick            ; hold the stars until the theme is due
+        lda jiffy
+        cmp #<THEME-DRAW
+        bne -
+        lda jiffy+1
+        cmp #>THEME-DRAW
+        bne -
 
         lda #$20
         sta back
