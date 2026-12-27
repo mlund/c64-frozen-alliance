@@ -39,6 +39,9 @@ check: build/frozen-alliance.prg
 shot: build/frozen-alliance.prg build/baseline.prg
 	-$(VICE) $(SHOT) build/crawl.png build/frozen-alliance.prg >/dev/null 2>&1
 	-$(VICE) $(SHOT) build/baseline.png build/baseline.prg >/dev/null 2>&1
+# Refreshes the copy that GitHub Pages serves.
+web: build/frozen-alliance.prg
+	cp $< docs/
 clean:
 	rm -rf build
-.PHONY: d81 run load check shot clean
+.PHONY: d81 run load check shot web clean

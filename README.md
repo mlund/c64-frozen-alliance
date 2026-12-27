@@ -3,10 +3,13 @@
 A Star Wars style opening for the PAL C64: clock wipe, logo, perspective crawl,
 and a jump to light speed.
 
+**[Watch it in the browser](https://mlund.github.io/c64-frozen-alliance/)**
+
     make run      # play in VICE
     make load     # load only; type RUN to start
     make d81      # bootable disk image, build/alliance.d81
     make check    # compare the crawl with a Python reference and check timing
+    make web      # refresh the browser version in docs/
 
 Edit `crawl.txt` to change the text (16 characters per line).
 
