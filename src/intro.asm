@@ -25,6 +25,10 @@ thin  = $47          ; tables hold one-pixel lines
 lm    = $48
 base  = $49          ; frame the zoom starts, 2 bytes
 level = $4b
+glow  = $4c          ; logo still brightening
+turn  = $c400        ; wipe position of every cell
+edge  = $c800        ; glyph by distance from the wipe: solid, dither, 0 = not yet
+QUIET = 50           ; frames of music before anything moves
 pos   = $0400        ; coordinate -> scaled coordinate
 lbuf  = $0500        ; one row of the logo, every eighth byte
 oldl  = $0501        ; per buffer, in the gaps of lbuf
@@ -37,7 +41,7 @@ ROWS  = 90
 tint  = $dc00        ; colours sit at the foot of the second bitmap, clear of the logo
 BOTTOM= 51+22*8-6    ; below here only $e000 is shown
 THEME = 377          ; frame the tune's main theme enters
-DRAW  = 4            ; frames from here to the first logo on screen
+DRAW  = 6            ; frames from here to the first logo on screen
 LEFT  = 32           ; screen x of scaled coordinate 0
 THINAT = 100         ; scale below which lines get thin
 
@@ -53,7 +57,99 @@ THINAT = 100         ; scale below which lines get thin
         dex
         cpx #1
         bne -
-        ldx #1              ; first frames repaint everything
+        lda #$7f            ; no interrupts until the logo: tick plays the music
+        sta $dc0d
+        sta $dd0d
+        lda $dc0d
+        lda $dd0d
+        ; The wipe's soft edge needs glyphs of its own, so show a copy of the
+        ; text screen at $c000 with the font at $e000.
+        lda $d018           ; upper or lower case
+        and #2
+        asl
+        asl
+        ora #$d0
+        sta p+1
+        lda #$e0
+        sta q+1
+        lda #$33
+        sta $01
+        ldx #8
+        ldy #0
+-       lda (p),y
+        sta (q),y
+        iny
+        bne -
+        inc p+1
+        inc q+1
+        dex
+        bne -
+        lda #$35
+        sta $01
+        ldx #14*4+3         ; dither glyphs from $f0 on
+-       txa
+        pha
+        and #3
+        sta tmp
+        txa
+        and #$fc
+        asl
+        ora tmp
+        tay
+        lda dots,x
+        sta $e000+$f0*8,y
+        sta $e000+$f0*8+4,y
+        pla
+        tax
+        dex
+        bpl -
+        ldx #0
+        ldy #249
+-       .for k = 0, k < 500, k += 250
+        lda $0400+k,x
+        sta screen+k,x
+        lda $0400+500+k,x
+        sta screen+500+k,x
+        lda angle+k,x
+        sta turn+k,x
+        clc                 ; the opposite cell comes half a turn later
+        adc #WIPE/2
+        cmp #WIPE
+        bcc +
+        sbc #WIPE
++       sta turn+750-k,y
+        .next
+        dey
+        inx
+        cpx #250
+        bne -
+        ldx #WIPE-1
+-       lda #$a0
+        sta edge,x
+        lda #0
+        sta edge+WIPE+SOFT,x
+        dex
+        cpx #$ff
+        bne -
+        ldx #SOFT-1
+-       txa
+        lsr
+        eor #$ff
+        sec
+        adc #$f0+14
+        sta edge+WIPE,x
+        dex
+        bpl -
+
+        lda #0
+        jsr music
+        jsr tick
+        lda $dd00           ; VIC bank 3
+        and #$fc
+        sta $dd00
+        lda #$08
+        sta $d018
+        ldx #1              ; first frames repaint everything. Set here: this was the visible text screen
 -       lda #8
         sta oldl,x
         lda #$f8
@@ -65,60 +161,67 @@ THINAT = 100         ; scale below which lines get thin
         dex
         bpl -
 
-        lda #$7f            ; no interrupts until the logo: tick plays the music
-        sta $dc0d
-        sta $dd0d
-        lda $dc0d
-        lda $dd0d
-        lda #0
-        jsr music
+        ldx #QUIET
+        jsr ticks
 
         ; clock wipe: cover the text screen in the border colour
+        lda #0
         sta level
 wipe1   jsr tick
-        lda level
-        clc
-        adc #WIPE/2
-        cmp #WIPE
-        bcc +
-        sbc #WIPE
-+       sta tmp             ; what the opposite cell is stored as
+        ldx level
+        lda ease,x
+        sta near1+1
+        sta near2+1
+        sta near3+1
+        sta near4+1
+        txa
         ldx #0
-        ldy #249
-sweep   .for k = 0, k < 500, k += 250
-        lda angle+k,x
-        cmp level
-        bne +
-        lda #$a0            ; solid square
-        sta $0400+k,x
+        lsr                 ; half the cells per frame
+        bcs odd
+even    ldy turn+0,x
+near1   lda edge,y
+        beq +
+        sta screen+0,x
         lda $d020
-        sta $d800+k,x
-        jmp ++
-+       cmp tmp
-        bne +
-        lda #$a0
-        sta $0400+750-k,y
+        sta $d800+0,x
++       ldy turn+500,x
+near2   lda edge,y
+        beq +
+        sta screen+500,x
         lda $d020
-        sta $d800+750-k,y
-+
-        .next
-        dey
-        inx
+        sta $d800+500,x
++       inx
         cpx #250
-        bne sweep
-        inc level
+        bne even
+        beq swept
+odd     ldy turn+250,x
+near3   lda edge,y
+        beq +
+        sta screen+250,x
+        lda $d020
+        sta $d800+250,x
++       ldy turn+750,x
+near4   lda edge,y
+        beq +
+        sta screen+750,x
+        lda $d020
+        sta $d800+750,x
++       inx
+        cpx #250
+        bne odd
+swept   inc level
         lda level
-        cmp #WIPE
+        cmp #SWEEP+1
         bne wipe1
 
-        ldx #15
+        ldx #6
         jsr ticks
         lda #$0b            ; display off: the border colour fills the screen
         sta $d011
         ldy #0
 -       lda dusk,y
         sta $d020
-        ldx #5
+        ldx #9
         jsr ticks
         iny
         cpy #5
@@ -165,9 +268,6 @@ clear   txa
         sta (p),y
         dex
         bpl -
-        lda $dd00           ; VIC bank 3
-        and #$fc
-        sta $dd00
         lda #$78            ; screen $dc00, bitmap $e000
         sta $d018
         sta show
@@ -180,40 +280,15 @@ clear   txa
         lda #$3b
         sta $d011
 
-        lda #1              ; brighten each star up to its own shade
+        lda #0              ; the stars come out one by one
         sta level
-dawn    lda #$34
-        sta $01
-        ldx #NSTAR-1
--       lda ccelo,x
-        sta p
-        lda ccehi,x
-        sta p+1
-        ldy strank,x
-        cpy level
-        bcc +
-        ldy level
-+       lda shades,y
-        ldy #0
-        sta (p),y
-        dex
-        bpl -
-        lda #$35
-        sta $01
-        ldx #10
-        jsr ticks
-        inc level
-        lda level
-        cmp #5
-        bne dawn
-
         ; meanwhile, park the packed crawl right below $c000. Top first: the
         ; two places may overlap.
         ldy #0
         lda #<blobend-$100
-        sta p
+        sta seg
         lda #>blobend-$100
-        sta p+1
+        sta seg+1
         lda #<$bf00
         sta q
         lda #>$bf00
@@ -223,31 +298,39 @@ park    txa
         and #1
         bne +
         jsr tick
+        stx count
+        jsr dawn
+        ldx count
 +       ldy #$ff
--       lda (p),y
+-       lda (seg),y
         sta (q),y
         dey
         bne -
-        lda (p),y
+        lda (seg),y
         sta (q),y
-        dec p+1
+        dec seg+1
         dec q+1
         dex
         bne park
+-       jsr tick
+        jsr dawn
+        lda level
+        cmp #64
+        bne -
 
         jsr tick            ; the next loop takes most of a frame
-        ldx #0              ; the logo is yellow; stars bring their own shade
+        ldx #0              ; the logo starts out brown; stars bring their own shade
         lda #$34
         sta $01
-paper   .for k = 0, k < 1000, k += 250
+paper   .for k = 0, k < 1000, k += 200
         lda tint+k,x
         bne +
-        lda #$70
+        lda #k < 600 ? $90 : $70
         sta tint+k,x
 +
         .next
         inx
-        cpx #250
+        cpx #200
         bne paper
         lda #$35
         sta $01
@@ -325,12 +408,39 @@ frame   lda jiffy+1
         lda s_
         sta sold
         jsr flip
+        jsr warm
         lda level
-        beq frame
+        bne +
+        jmp frame
++
         lda #0              ; first logo on screen: drop the stars it covers
         sta level
         jsr hide
+        lda #4
+        sta glow
         jmp frame
+
+; the logo brightens a shade on every other frame drawn: brown, orange, yellow
+warm    lda glow
+        beq warmed
+        dec glow
+        lsr
+        bcs warmed
+        tay
+        ldx #0
+-       .for k = 0, k < 600, k += 200
+        lda tint+k,x
+        cmp ember,y
+        bne +
+        lda ember-1,y
+        sta tint+k,x
++
+        .next
+        inx
+        cpx #200
+        bne -
+warmed  rts
+ember   .byte $70,$80,$90
 
 done    jsr wipe            ; both buffers empty, ending on $e000
         jsr flip
@@ -385,6 +495,38 @@ tick    lda $d012
         tax
         rts
 
+dawn    lda #$34            ; one frame of the stars coming out
+        sta $01
+        ldx #NSTAR-1
+-       lda ccelo,x
+        sta p
+        lda ccehi,x
+        sta p+1
+        txa
+        and #31
+        sta tmp
+        lda level
+        sec
+        sbc tmp
+        bcs +
+        lda #0
++       lsr
+        lsr
+        lsr
+        cmp strank,x
+        bcc +
+        lda strank,x
++       tay
+        lda shades,y
+        ldy #0
+        sta (p),y
+        dex
+        bpl -
+        lda #$35
+        sta $01
+        inc level
+        rts
+
 hide    ldx next
 -       cpx #NSTAR
         beq +
@@ -400,7 +542,7 @@ hide    ldx next
         ldy #0
         tya
         sta (p),y
-        lda #$70
+        lda #$90
         sta (q),y
         inx
         bne -
@@ -710,9 +852,8 @@ step    inc xh
 
 ; the last few sizes burn out
 fade    lda s_
-        ldx #$70
         cmp #26
-        bcs +
+        bcs ++
         ldx #$80
         cmp #17
         bcs +
@@ -727,7 +868,7 @@ fade    lda s_
         sta tint+(MIDROW+1)*40+15,x
         dex
         bpl -
-        rts
++       rts
 
 shades  .byte $00,$b0,$c0,$f0,$10
 dusk    .byte $0e,$04,$0b,$06,$00

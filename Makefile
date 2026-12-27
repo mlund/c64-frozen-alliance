@@ -1,9 +1,9 @@
 HVSC ?= $(HOME)/Music/C64Music
 SID   = $(HVSC)/MUSICIANS/L/LMan/Star_Wars-Leias_Theme.sid
 VICE  = x64sc -default -model c64c -autostartprgmode 1
-SHOT  = -warp -sounddev dummy -limitcycles 30000000 -exitscreenshot
+SHOT  = -console -warp -sounddev dummy -limitcycles 30000000 -exitscreenshot
 
-build/crawl.prg: src/intro.asm build/crawl.lz
+build/frozen-alliance.prg: src/intro.asm build/crawl.lz
 	64tass -q -a -C -l build/intro.lbl -o $@ $<
 
 build/crawl.lz: build/image.bin tools/pack.py
@@ -23,18 +23,18 @@ build/baseline.prg: reference/crawl_dblbuf.asm
 	mkdir -p build
 	64tass -q -a -o $@ $<
 
-build/alliance.d81: build/crawl.prg
+build/alliance.d81: build/frozen-alliance.prg
 	rm -f $@
 	c1541 -format "frozen alliance,sw" d81 $@ -write $< "frozen alliance" >/dev/null
 
 d81: build/alliance.d81
-run: build/crawl.prg
+run: build/frozen-alliance.prg
 	$(VICE) $<
-check: build/crawl.prg
+check: build/frozen-alliance.prg
 	python3 tools/check.py
 # VICE reports hitting the cycle limit as an error.
-shot: build/crawl.prg build/baseline.prg
-	-$(VICE) $(SHOT) build/crawl.png build/crawl.prg >/dev/null 2>&1
+shot: build/frozen-alliance.prg build/baseline.prg
+	-$(VICE) $(SHOT) build/crawl.png build/frozen-alliance.prg >/dev/null 2>&1
 	-$(VICE) $(SHOT) build/baseline.png build/baseline.prg >/dev/null 2>&1
 clean:
 	rm -rf build

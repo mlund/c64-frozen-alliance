@@ -5,7 +5,9 @@ import random
 LINE1, LINE2 = "THE FROZEN", "ALLIANCE"
 HOLD = 100                # frames at full size
 STEPS = 175               # zoom table entries, two frames each
-WIPE = 138                # frames: closes on the tune's first landing note (even, < 171)
+WIPE = 138                # wipe positions in a full turn (even)
+SOFT = 30                 # width of the wipe's soft edge, in positions
+SWEEP = 150               # frames the wipe takes
 SKY = 15                  # character rows with stars
 MID_Y = SKY * 4           # screen line the logo shrinks towards: mid-sky
 BOX = (MID_Y - 44) // 8   # first character row it may touch
@@ -63,7 +65,7 @@ def segments():
 
 def zoom():
     """Scale over time in 1/256; 240 keeps byte column 0 free."""
-    return [max(6, round(240 * math.exp(-3.5 * ((i + 1) / STEPS) ** 1.1)))
+    return [max(6, round(240 * math.exp(-3.5 * ((i + 1) / STEPS) ** 1.35)))
             for i in range(STEPS)]
 
 
@@ -114,7 +116,7 @@ def bands(vert, horz):
 
 
 def angles():
-    """Wipe frame of each text cell, clockwise from noon.
+    """Wipe position of each text cell, clockwise from noon.
 
     Upper half only: cell 999-i lies opposite cell i, half a turn later."""
     out = []
@@ -122,6 +124,22 @@ def angles():
         dx, dy = i % 40 * 8 - 156, i // 40 * 8 - 96
         out.append(int(math.atan2(dx, -dy) / math.tau % 1 * WIPE))
     return out
+
+
+def ease():
+    """Distance the wipe has left at each frame: starts and stops gently.
+
+    Zero twice, as each frame serves only half the cells."""
+    end = WIPE + SOFT
+    t = [(i + 1) / SWEEP for i in range(SWEEP)]
+    return [end - round(end * u * u * (3 - 2 * u)) for u in t] + [0]
+
+
+def dots():
+    """Fifteen 4x4 dither patterns, sparse to dense."""
+    m = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
+    return [sum(0x11 << 3 - x for x in range(4) if row[x] <= n)
+            for n in range(15) for row in m]
 
 
 def emit(path):
@@ -152,7 +170,8 @@ def emit(path):
     o += data("stbit", [128 >> x for _, x, _, _ in st])
     o += data("ccelo", [s[0] for s in st]) + data("ccehi", [0xDC + (s[0] >> 8) for s in st])
     o += data("strank", [rnd.choice((4, 3, 2, 1)) for _ in st])    # index into shades
-    o += [f"WIPE = {WIPE}"]
+    o += [f"WIPE = {WIPE}", f"SOFT = {SOFT}", f"SWEEP = {SWEEP}"]
+    o += data("ease", ease()) + data("dots", dots())
     path.with_name("angle.asm").write_text("\n".join(data("angle", angles())) + "\n")
     path.write_text("\n".join(o) + "\n")
     t = ["NTWINK = 24"] + data("cello", [s[0] for s in st[:24]])

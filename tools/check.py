@@ -37,7 +37,7 @@ text = load_text()
 slices, index = dictionary(sorted(set("".join(text))))
 
 
-VICE = ["x64sc", "-default", "-model", "c64c", "-warp", "-sounddev", "dummy",
+VICE = ["x64sc", "-console", "-default", "-model", "c64c", "-warp", "-sounddev", "dummy",
         "-autostartprgmode", "1"]
 QUIET = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
              stderr=subprocess.DEVNULL, start_new_session=True)
@@ -49,7 +49,7 @@ def timing():
     log.unlink(missing_ok=True)
     mon.write_text(f"trace exec ${main}\ntrace exec ${drawn}\n")
     subprocess.run(VICE + ["-monlog", "-monlogname", str(log), "-moncommands", str(mon),
-                           "-limitcycles", "93000000", str(B / "crawl.prg")],
+                           "-limitcycles", "93000000", str(B / "frozen-alliance.prg")],
                    timeout=60, **QUIET)
     hits = [(pc, int(t)) for pc, t in
             re.findall(r"^\.C:(\w{4}).*?(\d{5,})\s*$", log.read_text(errors="ignore"), re.M)]
@@ -64,7 +64,7 @@ def run(step):
     # Monitor numbers are hex. It must see RAM, not the I/O above it.
     mon.write_text(f'break exec ${drawn}\nignore 1 {step:x}\n'
                    f'command 1 "bank ram ; bsave \\"{dump}\\" 0 $0000 $ffff"\n')
-    vice = subprocess.Popen(VICE + ["-moncommands", str(mon), str(B / "crawl.prg")], **QUIET)
+    vice = subprocess.Popen(VICE + ["-moncommands", str(mon), str(B / "frozen-alliance.prg")], **QUIET)
     # The monitor waits for input after a break, so close VICE from here.
     try:
         deadline = time.time() + 40
@@ -94,7 +94,7 @@ def finale():
     log, mon = top / "finale.log", top / "finale.mon"
     mon.write_text("".join(f"trace exec ${at[p]}\n" for p in phases))
     subprocess.run(VICE + ["-monlog", "-monlogname", str(log), "-moncommands", str(mon),
-                           "-limitcycles", "53000000", str(top / "build/crawl.prg")],
+                           "-limitcycles", "53000000", str(top / "build/frozen-alliance.prg")],
                    timeout=60, **QUIET)
     name = {at[p].zfill(4): p for p in phases}
     seen = {p: [] for p in phases}

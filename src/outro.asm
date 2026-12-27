@@ -275,7 +275,7 @@ tunnel lda #160
        dec cnt
        bne -
 
-       ldx #0               ; one flash, fading out
+       ldx #0               ; one glow, swelling and fading
 flash  stx cnt
        lda glare,x
        tay
@@ -727,7 +727,7 @@ dcol   tya
        rts
 mask   .byte $80,$40,$20,$10,$08,$04,$02,$01
 hues   .byte $10,$10,$10,$f0,$f0,$c0,$c0,$b0
-glare  .byte $11,$11,$33,$33,$ee,$ee,$66,$00
+glare  .byte $16,$1e,$13,$11,$11,$33,$33,$ee,$ee,$44,$66,$00
 GLARES = *-glare
 palette
        .byte $60,$60,$60,$60,$e0,$e0,$e0,$30,$30,$30,$10,$10,$10,$10,$10,$10
