@@ -662,7 +662,7 @@ stars   ldx next
         ora stbit,y
         sta (p,x)
         lda p+1
-        cmp #$e8            ; higher up, the other bitmap holds tables
+        cmp #$e7            ; higher up, the other bitmap holds tables
         bcc +
         eor #$20
         sta p+1
