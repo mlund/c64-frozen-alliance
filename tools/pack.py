@@ -2,6 +2,7 @@
 
 Tokens: 0 end; 1-127 literals follow; $80+ match of (t & $3f) + 2 bytes,
 offset one byte, or two if bit 6 is set."""
+
 import re
 import sys
 from collections import defaultdict
@@ -9,11 +10,13 @@ from pathlib import Path
 
 
 def pack(d):
+    """Smallest encoding from the matches found: a greedy choice packs worse."""
     n, seen = len(d), defaultdict(list)
     options = []
     for i in range(n):
-        best, found = {}, 0
-        for j in reversed(seen[d[i:i + 2]][-48:]):
+        best = {}  # longest match per offset size, as near ones are cheaper
+        # Recent matches only: going further back is slow and gains little.
+        for j in reversed(seen[d[i : i + 2]][-48:]):
             wide = i - j > 255
             k = 0
             while k < 65 and i + k < n and d[j + k] == d[i + k]:
@@ -23,9 +26,10 @@ def pack(d):
             if k == 65:
                 break
         options.append(best)
-        seen[d[i:i + 2]].append(i)
+        seen[d[i : i + 2]].append(i)
+    # Backwards, so the cost of whatever follows is already known.
     cost, step = [0] * (n + 1), [None] * n
-    lits = [0] * (n + 1)            # literals open at i: the next one is cheaper
+    lits = [0] * (n + 1)  # literals open at i: the next one is cheaper
     for i in range(n - 1, -1, -1):
         fresh = not 0 < lits[i + 1] < 127
         cost[i], step[i] = cost[i + 1] + 1 + fresh, (1, 0)
@@ -63,7 +67,7 @@ def unpack(p, src, dst):
         t = p[i]
         i += 1
         if t < 0x80:
-            out += p[i:i + t]
+            out += p[i : i + t]
             i += t
         else:
             off = p[i] | (p[i + 1] << 8 if t & 0x40 else 0)
@@ -76,11 +80,25 @@ def unpack(p, src, dst):
 
 if __name__ == "__main__":
     image, labels, dest = sys.argv[1:]
-    end = int(re.search(r"^crawlend\s*=\s*\$(\w+)", Path(labels).read_text(), re.M)[1], 16)
+    end = int(
+        re.search(r"^crawlend\s*=\s*\$(\w+)", Path(labels).read_text(), re.M)[1], 16
+    )
+    # Pad to the load address, so that offsets equal C64 addresses.
     ram = bytes(0x0400) + Path(image).read_bytes()
-    main, high, low = ram[0x2000:end], ram[0xC400:].rstrip(b"\0"), ram[0x400:0x800].rstrip(b"\0")
+    main, high, low = (
+        ram[0x2000:end],
+        ram[0xC400:].rstrip(b"\0"),
+        ram[0x400:0x800].rstrip(b"\0"),
+    )
     a, b, c = pack(main), pack(high), pack(low)
+    # Ends at the screen: as far as possible from the output growing towards it.
     src = 0xC000 - len(a + b + c)
-    assert unpack(a, src, 0x2000) == main and unpack(b + c, None, 0xC400) == high and unpack(c, None, 0x400) == low
+    assert (
+        unpack(a, src, 0x2000) == main
+        and unpack(b + c, None, 0xC400) == high
+        and unpack(c, None, 0x400) == low
+    )
     Path(dest).write_bytes(a + b + c)
-    print(f"packed {len(main + high + low)} -> {len(a + b + c)} bytes, kept at ${src:04x}")
+    print(
+        f"packed {len(main + high + low)} -> {len(a + b + c)} bytes, kept at ${src:04x}"
+    )
