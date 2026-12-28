@@ -286,7 +286,7 @@ advance inc 2,x
         .cerror * > $0c00, "main runs into the music"
 
 * = $0c00
-music   .binary SIDFILE, $7e    ; PSID header + load address
+music   .binary "../music/Star_Wars-Leias_Theme.sid", $7e    ; PSID header + load address
 
         .include "../build/twinkle.asm"
 ; one star per call, so the cost stays flat

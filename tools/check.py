@@ -82,7 +82,7 @@ def finale():
     """When each phase of the finale starts, using a copy with a short text."""
     top = B / "short"
     shutil.rmtree(top, ignore_errors=True)
-    for part in ("src", "tools"):
+    for part in ("src", "tools", "music"):
         shutil.copytree(ROOT / part, top / part)
     shutil.copy(ROOT / "Makefile", top)
     (top / "crawl.txt").write_text("THE END\n")

@@ -13,9 +13,10 @@ and a jump to light speed.
 
 Edit `crawl.txt` to change the text (16 characters per line).
 
-Needs 64tass, VICE, Python 3 and the High Voltage SID Collection, which holds the
-music: *Star Wars - Leia's Theme* by LMan. Set `HVSC=` if it is not in
-`~/Music/C64Music`.
+Needs 64tass, VICE and Python 3.
+
+The music is *Star Wars - Leia's Theme* by Markus Klein (LMan), 2018 Censor Design,
+from the High Voltage SID Collection.
 
 ## How it fits
 
